@@ -1,6 +1,12 @@
 import doctest
 import unittest
 import ast
+import inspect
+import io
+import types
+import sys
+from functools import wraps
+from threading import local as ThreadLocal
 from concurrent.futures import ThreadPoolExecutor 
 
 # If this applies to any of the doctests in the module, it isn't run in parallel
@@ -129,22 +135,30 @@ def _add_serial_tests(testSuite, tests, module_file):
 
 class GiantParallelTestCase(unittest.TestCase):
     def __init__(self, parallel_cases, max_workers=None):
+        self.fakeout = PerThreadSpoofOut()
         self.parallel_cases = [
-            doctest.DocTestCase(t) for t in parallel_cases
+            _ParallelDocTestCase(t, shared_fakeout=self.fakeout) for t in parallel_cases
         ]
         self.max_workers = max_workers
 
     def run(self, result=None):
         if result is None:
             result = self.defaultTestResult()
-        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            results = executor.map(
-                lambda tc: tc.run(),
-                self.parallel_cases
-            )
+        # The individual test runners will also do this but they'll all use
+        # the same shared fake output object so it won't matter.
+        original_stdout = sys.stdout
+        sys.stdout = self.fakeout
+        try:
+            with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
+                results = executor.map(
+                    lambda tc: tc.run(),
+                    self.parallel_cases
+                )
+        finally:
+            sys.stdout = original_stdout
         for r in results:
             for e in r.errors:
-                result.addError(*e)
+                result.errors.append(e)
             for f in r.failures:
                 result.failures.append(f)
             # addSuccess does nothing by default
@@ -159,19 +173,22 @@ class GiantParallelTestCase(unittest.TestCase):
 
 
 def load_module_doctests(module):
-    f = doctest.DocTestFinder()
+    finder = doctest.DocTestFinder()
 
+    tests = finder.find(module)
+    process_module_doctests(tests, module_file=module.__file__)
+
+def process_module_doctests(tests: list[doctest.DocTest], module_file):
     out = unittest.TestSuite()
 
-    tests = f.find(module)
     if any(any(e.options.get(NO_PARALLEL_MODULE, False) for e in t.examples) for t in tests):
-        _add_serial_tests(out, tests, module.__file__)
+        _add_serial_tests(out, tests, module_file)
         return out
     
     parallel_blocks : list[doctest.DocTest] = []
     for t in tests:
         if any(e.options.get(NO_PARALLEL_BLOCK, False) for e in t.examples):
-            _add_serial_tests(out, [t], module.__file__)
+            _add_serial_tests(out, [t], module_file)
         else:
             parallel_blocks.append(t)
 
@@ -179,9 +196,87 @@ def load_module_doctests(module):
     for t in parallel_blocks:
         serial, parallel = calculate_doctest_independent_groups(t)
         if serial is not None:
-            _add_serial_tests(out, [serial], module.__file__)
+            _add_serial_tests(out, [serial], module_file)
         parallel_tests.extend(parallel)
     out.addTest(
         GiantParallelTestCase(parallel_tests)
     )
     return out
+
+class PerThreadSpoofOut(io.TextIOBase):
+    original_spoof_out = doctest._SpoofOut
+
+    def __init__(self, *args, **kwds):
+        super().__init__(*args, **kwds)
+        self.state = ThreadLocal()
+
+    def get_per_thread_spoof_out(self):
+        try:
+            out = self.state.spoof_out
+        except AttributeError:
+            out = self.state.spoof_out = self.original_spoof_out()
+        return out
+
+    @staticmethod
+    def _wrap_function(f):
+        @wraps(f)
+        def wrapper(self, *args, **kwds):
+            out = self.get_per_thread_spoof_out()
+            return f(out, *args, **kwds)
+        return wrapper
+
+
+    for attr in [# IOBase
+                 "fileno", "seek", "truncate",
+                 # TextIOBase
+                 "detach", "read", "readline", "write",
+                 # StringIO
+                 "getvalue"]:
+        locals()[attr] = _wrap_function(getattr(original_spoof_out, attr))
+
+
+class _ParallelDocTestCase(doctest.DocTestCase):
+    def __init__(self, *args, shared_fakeout, **kwds):
+        super().__init__(*args, **kwds)
+
+        def make_doc_test_runner(*args, **kwds):
+            runner = doctest.DocTestRunner(*args, **kwds)
+            runner._fakeout = shared_fakeout
+            return runner
+
+        new_globals = doctest.DocTestCase.runTest.__globals__.copy()
+        new_globals['DocTestRunner'] = make_doc_test_runner
+        self.originalRunTest = types.FunctionType(
+            code=doctest.DocTestCase.runTest.__code__,
+            globals=new_globals,
+            name=doctest.DocTestCase.runTest.__name__
+        )
+
+    def runTest(self):
+        self.originalRunTest(self)
+
+def testmod(m=None, name=None, globs=None, verbose=None,
+            report=True, optionflags=0, extraglobs=None,
+            raise_on_error=False, exclude_empty=False):
+    if raise_on_error:
+        raise NotImplementedError("raise_on_error is not currently understood")
+    if optionflags:
+        raise NotImplementedError("Custom optionflags are not supported")
+    
+    # Taken from doctest
+    if m is None:
+        m = sys.modules.get('__main__')
+    if not inspect.ismodule(m):
+        raise TypeError("testmod: module required; %r" % (m,))
+    if name is None:
+        name = m.__name__
+
+    finder = doctest.DocTestFinder(exclude_empty=exclude_empty)
+    tests = finder.find(m, name, globs=globs, extraglobs=extraglobs)
+    suite = process_module_doctests(tests, m.__file__)
+
+    runner = unittest.TextTestRunner(
+        verbosity=2 if verbose else 1,
+        stream=sys.stderr if report else io.StringIO())
+    results = runner.run(suite)
+    return results

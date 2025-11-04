@@ -1,6 +1,7 @@
 import unittest
 import doctest
 import io
+from threading import Thread
 
 import parallel_doctest
 
@@ -115,6 +116,51 @@ class TestBlockSplitting(unittest.TestCase):
                 self.assertEqual(len(serial.examples), 2)
 
 
+class TestPerThreadOutput(unittest.TestCase):
+    def do_write(self, id, out):
+        print(f"Hello from {id}", file=out)
+        return id, out.getvalue()
+    
+    def test_writing(self):
+        out = parallel_doctest.PerThreadSpoofOut()
+        results = []
+        def operation(id):
+            results.append(self.do_write(id, out))
+        threads = [Thread(target=operation, args=(id,)) for id in range(20)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        results = sorted(results)
+        for i in range(20):
+            id, string = results[i]
+            self.assertEqual(id, i)
+            self.assertEqual(string, f"Hello from {id}\n")
+
+    def test_truncate(self):
+        out = parallel_doctest.PerThreadSpoofOut()
+        results = []
+        ids = list(range(20))
+        def operation():
+            while True:
+                try:
+                    id = ids.pop()
+                except IndexError:
+                    return  # done
+                results.append(self.do_write(id, out))
+                out.truncate(0)  # This is what doctest uses to reset it
+        threads = [Thread(target=operation) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        results = sorted(results)
+        for i in range(20):
+            id, string = results[i]
+            self.assertEqual(id, i)
+            self.assertEqual(string, f"Hello from {id}\n")
+
+
 class Overall(unittest.TestCase):
     def test_example(self):
         try:
@@ -123,7 +169,7 @@ class Overall(unittest.TestCase):
             from test_example import some_py_file
         suite = parallel_doctest.load_module_doctests(some_py_file)
         # redirect stream to keep the output clean
-        runner = unittest.TextTestRunner() #stream=io.StringIO())
+        runner = unittest.TextTestRunner(stream=io.StringIO())
         result = runner.run(suite)
         self.assertEqual(len(result.failures) + len(result.errors), 1)  # 1 deliberate error
 
