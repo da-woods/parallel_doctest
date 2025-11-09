@@ -120,7 +120,7 @@ def calculate_doctest_independent_groups(doctest_):
     )
 
 
-def _add_serial_tests(testSuite, tests, module_file):
+def _add_serial_tests(testSuite, tests, module_file, optionflags=0):
     # largely copied from DocTestSuite
     for test in tests:
         if len(test.examples) == 0:
@@ -130,14 +130,15 @@ def _add_serial_tests(testSuite, tests, module_file):
             if filename[-4:] == ".pyc":
                 filename = filename[:-1]
             test.filename = filename
-        testSuite.addTest(doctest.DocTestCase(test))
+        testSuite.addTest(doctest.DocTestCase(test, optionflags=optionflags))
 
 
 class GiantParallelTestCase(unittest.TestCase):
-    def __init__(self, parallel_cases, max_workers=None):
+    def __init__(self, parallel_cases, max_workers=None, optionflags=0):
         self.fakeout = PerThreadSpoofOut()
         self.parallel_cases = [
-            _ParallelDocTestCase(t, shared_fakeout=self.fakeout) for t in parallel_cases
+            _ParallelDocTestCase(t, shared_fakeout=self.fakeout, optionflags=optionflags)
+            for t in parallel_cases
         ]
         self.max_workers = max_workers
 
@@ -178,17 +179,17 @@ def load_module_doctests(module):
     tests = finder.find(module)
     process_module_doctests(tests, module_file=module.__file__)
 
-def process_module_doctests(tests: list[doctest.DocTest], module_file):
+def process_module_doctests(tests: list[doctest.DocTest], module_file, optionflags=0):
     out = unittest.TestSuite()
 
     if any(any(e.options.get(NO_PARALLEL_MODULE, False) for e in t.examples) for t in tests):
-        _add_serial_tests(out, tests, module_file)
+        _add_serial_tests(out, tests, module_file, optionflags=optionflags)
         return out
     
     parallel_blocks : list[doctest.DocTest] = []
     for t in tests:
         if any(e.options.get(NO_PARALLEL_BLOCK, False) for e in t.examples):
-            _add_serial_tests(out, [t], module_file)
+            _add_serial_tests(out, [t], module_file, optionflags=optionflags)
         else:
             parallel_blocks.append(t)
 
@@ -196,10 +197,10 @@ def process_module_doctests(tests: list[doctest.DocTest], module_file):
     for t in parallel_blocks:
         serial, parallel = calculate_doctest_independent_groups(t)
         if serial is not None:
-            _add_serial_tests(out, [serial], module_file)
+            _add_serial_tests(out, [serial], module_file, optionflags=optionflags)
         parallel_tests.extend(parallel)
     out.addTest(
-        GiantParallelTestCase(parallel_tests)
+        GiantParallelTestCase(parallel_tests, optionflags=optionflags)
     )
     return out
 
@@ -260,8 +261,6 @@ def testmod(m=None, name=None, globs=None, verbose=None,
             raise_on_error=False, exclude_empty=False):
     if raise_on_error:
         raise NotImplementedError("raise_on_error is not currently understood")
-    if optionflags:
-        raise NotImplementedError("Custom optionflags are not supported")
     
     # Taken from doctest
     if m is None:
@@ -273,10 +272,29 @@ def testmod(m=None, name=None, globs=None, verbose=None,
 
     finder = doctest.DocTestFinder(exclude_empty=exclude_empty)
     tests = finder.find(m, name, globs=globs, extraglobs=extraglobs)
-    suite = process_module_doctests(tests, m.__file__)
+    suite = process_module_doctests(tests, m.__file__, optionflags=optionflags)
 
     runner = unittest.TextTestRunner(
         verbosity=2 if verbose else 1,
         stream=sys.stderr if report else io.StringIO())
+    results = runner.run(suite)
+    return results
+
+def testfile(filename, **kwds):
+    raise NotImplementedError("'testfile' is not currently implemented")
+
+def run_docstring_examples(f, globs, verbose=False, name="NoName",
+                           compileflags=None, optionflags=0):
+    if compileflags:
+        raise NotImplementedError("'compileflags' is not currently supported")
+
+    finder = doctest.DocTestFinder(verbose=verbose, recurse=False)
+    tests = finder.find(f, name, globs=globs)
+    # not strictly a module, but this will still work
+    suite = process_module_doctests(tests, name, optionflags=optionflags)
+
+    runner = unittest.TextTestRunner(
+        verbosity=2 if verbose else 1,
+        stream=sys.stderr)
     results = runner.run(suite)
     return results
