@@ -116,6 +116,33 @@ class TestBlockSplitting(unittest.TestCase):
                 self.assertEqual(len(parallel), 0)
                 self.assertEqual(len(serial.examples), 2)
 
+    def test_classes_and_functions(self):
+        def f1():
+            """
+            >>> class C:
+            ...    pass
+            >>> print(C)
+            """
+        def f2():
+            """
+            >>> def call_me_maybe():
+            ...    pass
+            >>> print(call_me_maybe)
+            """
+        def f3():
+            """
+            >>> async def call_me_asynchronously_maybe():
+            ...    pass
+            >>> print(call_me_asynchronously_maybe)
+            """
+        for f in [f1, f2, f3]:
+            with self.subTest(f.__name__):
+                tests = self.load_from_func(f)
+                serial, parallel = details.calculate_doctest_independent_groups(tests)
+                self.assertEqual(serial, None)
+                self.assertEqual(len(parallel), 1)
+                self.assertEqual(len(parallel[0].examples), 2)
+
 
 class TestPerThreadOutput(unittest.TestCase):
     def do_write(self, id, out):

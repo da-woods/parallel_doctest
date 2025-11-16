@@ -18,6 +18,18 @@ class FindTargets(ast.NodeVisitor):
         if isinstance(node.ctx, (ast.Store, ast.Del)):
             self.targets.append(node.id)
 
+    def visit_ClassDef(self, node):
+        self.targets.append(node.name)
+        self.generic_visit(node)
+    
+    def visit_FunctionDef(self, node):
+        self.targets.append(node.name)
+        self.generic_visit(node)
+
+    def visit_AsyncFunctionDef(self, node):
+        self.targets.append(node.name)
+        self.generic_visit(node)
+
 class FindDependentNames(ast.NodeVisitor):
     def __init__(self):
         self.dependent_names = []
