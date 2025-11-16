@@ -4,6 +4,7 @@ import io
 from threading import Thread
 
 import parallel_doctest
+import parallel_doctest.details as details
 
 class TestBlockSplitting(unittest.TestCase):
     def load_from_func(self, func):
@@ -25,7 +26,7 @@ class TestBlockSplitting(unittest.TestCase):
         """
         tests = self.load_from_func(self.test_all_self_contained)
 
-        serial, parallel = parallel_doctest.calculate_doctest_independent_groups(tests)
+        serial, parallel = details.calculate_doctest_independent_groups(tests)
         self.assertIsNone(serial)
         self.assertEqual(len(parallel), 4)
         for p in parallel:
@@ -40,7 +41,7 @@ class TestBlockSplitting(unittest.TestCase):
         2
         """
         tests = self.load_from_func(self.test_serial)
-        serial, parallel = parallel_doctest.calculate_doctest_independent_groups(tests)
+        serial, parallel = details.calculate_doctest_independent_groups(tests)
         self.assertEqual(len(serial.examples), 1)
         self.assertEqual(len(parallel), 1)
         self.assertEqual(len(parallel[0].examples), 1)
@@ -73,7 +74,7 @@ class TestBlockSplitting(unittest.TestCase):
         for f in [f1, f2, f3, f4]:
             with self.subTest(f.__name__):
                 tests = self.load_from_func(f)
-                serial, parallel = parallel_doctest.calculate_doctest_independent_groups(tests)
+                serial, parallel = details.calculate_doctest_independent_groups(tests)
                 self.assertIsNone(serial)
                 self.assertEqual(len(parallel), 1)
                 self.assertEqual(len(parallel[0].examples), 3)
@@ -93,7 +94,7 @@ class TestBlockSplitting(unittest.TestCase):
         1
         """
         tests = self.load_from_func(self.test_something_in_the_middle)
-        serial, parallel = parallel_doctest.calculate_doctest_independent_groups(tests)
+        serial, parallel = details.calculate_doctest_independent_groups(tests)
         self.assertIsNone(serial)
         self.assertEqual(len(parallel), 2)
 
@@ -111,7 +112,7 @@ class TestBlockSplitting(unittest.TestCase):
         for f in [f1, f2]:
             with self.subTest(f.__name__):
                 tests = self.load_from_func(f)
-                serial, parallel = parallel_doctest.calculate_doctest_independent_groups(tests)
+                serial, parallel = details.calculate_doctest_independent_groups(tests)
                 self.assertEqual(len(parallel), 0)
                 self.assertEqual(len(serial.examples), 2)
 
@@ -122,7 +123,7 @@ class TestPerThreadOutput(unittest.TestCase):
         return id, out.getvalue()
     
     def test_writing(self):
-        out = parallel_doctest.PerThreadSpoofOut()
+        out = details.PerThreadSpoofOut()
         results = []
         def operation(id):
             results.append(self.do_write(id, out))
@@ -138,7 +139,7 @@ class TestPerThreadOutput(unittest.TestCase):
             self.assertEqual(string, f"Hello from {id}\n")
 
     def test_truncate(self):
-        out = parallel_doctest.PerThreadSpoofOut()
+        out = details.PerThreadSpoofOut()
         results = []
         ids = list(range(20))
         def operation():
@@ -167,7 +168,7 @@ class Overall(unittest.TestCase):
             from .test_example import some_py_file
         except ImportError:
             from test_example import some_py_file
-        suite = parallel_doctest.load_module_doctests(some_py_file)
+        suite = parallel_doctest.load_module_as_unittest_case(some_py_file)
         # redirect stream to keep the output clean
         runner = unittest.TextTestRunner(stream=io.StringIO())
         result = runner.run(suite)
@@ -179,12 +180,34 @@ class Overall(unittest.TestCase):
         except ImportError:
             from test_example import some_serial_module
         
-        suite = parallel_doctest.load_module_doctests(some_serial_module)
+        suite = parallel_doctest.load_module_as_unittest_case(some_serial_module)
         # redirect stream to keep the output clean
         runner = unittest.TextTestRunner(stream=io.StringIO())
         result = runner.run(suite)
         self.assertEqual(len(result.failures) + len(result.errors), 0)
         
+    def test_testfile(self):
+        import sys
+        sys.stderr, original_stderr = io.StringIO(), sys.stderr
+        try:
+            results = parallel_doctest.testfile('test_example/some_txt_file.txt')
+        finally:
+            sys.stderr = original_stderr
+        self.assertCountEqual(results.failures, [])
+        self.assertCountEqual(results.errors, [])
+
+    def test_testmod(self):
+        import sys
+        try:
+            from .test_example import some_py_file
+        except ImportError:
+            from test_example import some_py_file
+        sys.stderr, original_stderr = io.StringIO(), sys.stderr
+        try:
+            results = parallel_doctest.testmod(some_py_file)
+        finally:
+            sys.stderr = original_stderr
+        self.assertEqual(len(results.failures) + len(results.errors), 1)  # 1 deliberate error
 
 
 if __name__ == "__main__":
