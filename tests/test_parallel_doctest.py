@@ -255,6 +255,35 @@ class TestBlockSplitting(unittest.TestCase):
                 self.assertEqual(serial, None)
                 self.assertEqual(len(parallel), 1)
 
+    def test_sequential_block_noparallel(self):
+        def f():
+            """
+            >>> f()
+            >>> f()  # doctest: +SEQUENTIAL_BLOCK
+            >>> f()  # doctest: +NO_PARALLEL
+            """
+
+        tests = self.load_from_func(f)
+        serial, parallel = details.calculate_doctest_independent_groups(tests)
+        self.assertEqual(len(parallel), 0)
+        self.assertEqual(len(serial.examples), 3)
+
+    def test_sequential_block(self):
+        def f():
+            """
+            >>> f(0)
+            >>> f(1)  # doctest: +SEQUENTIAL_BLOCK
+            >>> f(2)
+            """
+
+        tests = self.load_from_func(f)
+        serial, parallel = details.calculate_doctest_independent_groups(tests)
+        self.assertIsNone(serial)
+        self.assertEqual(len(parallel), 1)
+        self.assertEqual(len(parallel[0].examples), 3)
+        for n, e in enumerate(parallel[0].examples):
+            self.assertIn(str(n), e.source)
+
 
 class TestPerThreadOutput(unittest.TestCase):
     def do_write(self, id, out):
@@ -320,6 +349,17 @@ class Overall(unittest.TestCase):
             from test_example import some_serial_module
         
         suite = parallel_doctest.load_module_as_unittest_case(some_serial_module)
+        # redirect stream to keep the output clean
+        runner = unittest.TextTestRunner(stream=io.StringIO())
+        result = runner.run(suite)
+        self.assertEqual(len(result.failures) + len(result.errors), 0)
+
+    def test_manual_sequencing(self):
+        try:
+            from .test_example import manual_sequencing
+        except ImportError:
+            from test_example import manual_sequencing
+        suite = parallel_doctest.load_module_as_unittest_case(manual_sequencing)
         # redirect stream to keep the output clean
         runner = unittest.TextTestRunner(stream=io.StringIO())
         result = runner.run(suite)

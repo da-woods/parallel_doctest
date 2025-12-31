@@ -8,6 +8,6 @@ NO_PARALLEL_BLOCK = _doctest.register_optionflag('NO_PARALLEL_BLOCK')
 NO_PARALLEL = _doctest.register_optionflag('NO_PARALLEL')
 
 # The block is run in series (but potentially in parallel with other blocks)
-SERIALIZE_BLOCK = _doctest.register_optionflag('SERIALIZE_BLOCK')
+SEQUENTIAL_BLOCK = _doctest.register_optionflag('SEQUENTIAL_BLOCK')
 # Manually add a dependency
 AFTER_PREVIOUS = _doctest.register_optionflag('AFTER_PREVIOUS')

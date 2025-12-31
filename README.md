@@ -40,7 +40,7 @@ are run.
 
 Some control of serialization can be achieved with:
 
-* ``# doctest: +SERIALIZE_BLOCK`` marks the whole block
+* ``# doctest: +SEQUENTIAL_BLOCK`` marks the whole block
   to be run in series. In this case the block may be run
   in parallel with other blocks but the individual tests
   in the block will be run in order.

@@ -72,6 +72,17 @@ def calculate_doctest_independent_groups(doctest_):
     [1] a list of doctest.DocTest objects that can be run in parallel
         (but the examples in each list element should be run sequentially)
     """
+    if any(
+        e.options.get(SEQUENTIAL_BLOCK, False) for e in doctest_.examples
+    ):
+        if any(
+            e.options.get(NO_PARALLEL, False) for e in doctest_.examples
+        ):
+            # If block is serialized, and anything in the block is "NO_PARALLEL"
+            # then I guess everything in the block has to be.
+            return doctest_, []
+        return None, [doctest_]
+
     existing_targets = {}
     dependencies = {}  # meaning "key" depends on this list of values
     for n, e in enumerate(doctest_.examples):
@@ -131,7 +142,7 @@ def calculate_doctest_independent_groups(doctest_):
     )
 
 
-def _add_serial_tests(testSuite, tests, module_file, optionflags=0):
+def _add_serial_tests(testSuite, tests, module_file: str, optionflags=0):
     # largely copied from DocTestSuite
     for test in tests:
         if len(test.examples) == 0:
@@ -237,7 +248,7 @@ class ParallelDocTestCase(doctest.DocTestCase):
         self.originalRunTest(self)
 
 
-def process_module_doctests(tests: list[doctest.DocTest], module_file, optionflags=0):
+def process_module_doctests(tests: list[doctest.DocTest], module_file: str, optionflags=0):
     out = unittest.TestSuite()
 
     if any(any(e.options.get(NO_PARALLEL_MODULE, False) for e in t.examples) for t in tests):
