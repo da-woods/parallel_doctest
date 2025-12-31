@@ -143,6 +143,118 @@ class TestBlockSplitting(unittest.TestCase):
                 self.assertEqual(len(parallel), 1)
                 self.assertEqual(len(parallel[0].examples), 2)
 
+    def test_after_previous_bad(self):
+        def bad():
+            """
+            >>> print(1) # doctest: +AFTER_PREVIOUS
+            >>> print(2)
+            """
+        import io
+        import sys
+
+        tests = self.load_from_func(bad)
+        old_stderr = sys.stderr
+        sys.stderr = stderr = io.StringIO()
+        try:
+            serial, parallel = details.calculate_doctest_independent_groups(tests)
+        finally:
+            sys.stderr = old_stderr
+        self.assertEqual(serial, None)
+        self.assertEqual(len(parallel), 2)
+        # We should definely warn
+        self.assertTrue(
+            stderr.getvalue().startswith(
+                "Unable to use AFTER_PREVIOUS on first test in a block"),
+            stderr.getvalue())
+        
+    def test_after_previous_good1(self):
+        def f():
+            """
+            >>> print(1)
+            >>> print(2) # doctest: +AFTER_PREVIOUS
+            """
+
+        def g():
+            """
+            >>> print(1)
+            >>> print(2) # doctest: +AFTER_PREVIOUS
+            >>> print(3)
+            """
+
+        def h():
+            """
+            >>> print(1)
+            >>> print(2) # doctest: +AFTER_PREVIOUS
+            >>> print(3) # doctest: +AFTER_PREVIOUS
+            """
+
+        def i():
+            """
+            >>> print(1)
+            >>> print(2)
+            >>> print(3) # doctest: +AFTER_PREVIOUS
+            """
+
+        for func in [f, g, h, i]:
+            with self.subTest(func.__name__):
+                tests = self.load_from_func(func)
+                serial, parallel = details.calculate_doctest_independent_groups(tests)
+                self.assertEqual(serial, None)
+
+                if func == f or func == h:
+                    self.assertEqual(len(parallel), 1)
+                else:
+                    self.assertEqual(len(parallel), 2)
+                    if func == g:
+                        self.assertIn(
+                            "print(1)",
+                            parallel[0].examples[0].source
+                        )
+                        self.assertIn(
+                            "print(2)",
+                            parallel[0].examples[1].source
+                        )
+                        self.assertIn(
+                            "print(3)",
+                            parallel[1].examples[0].source
+                        )
+                    if func == i:
+                        self.assertIn(
+                            "print(1)",
+                            parallel[0].examples[0].source
+                        )
+                        self.assertIn(
+                            "print(2)",
+                            parallel[1].examples[0].source
+                        )
+                        self.assertIn(
+                            "print(3)",
+                            parallel[1].examples[1].source
+                        )
+
+    def test_after_previous_good2(self):
+        def f():
+            # Dependency (but it's fine - it agrees with AFTER_PREVIOUS)
+            """
+            >>> a = 1
+            >>> print(a) # doctest: +AFTER_PREVIOUS
+            """
+
+        def g():
+            # Note hidden dependency on the second test
+            """
+            >>> a = 1
+            >>> print(globals()['a'])  # doctest: +AFTER_PREVIOUS
+            >>> print(a)
+            """
+        
+        for func in [f, g]:
+            with self.subTest(func.__name__):
+                tests = self.load_from_func(func)
+                serial, parallel = details.calculate_doctest_independent_groups(tests)
+                self.assertEqual(serial, None)
+                self.assertEqual(len(parallel), 1)
+
 
 class TestPerThreadOutput(unittest.TestCase):
     def do_write(self, id, out):

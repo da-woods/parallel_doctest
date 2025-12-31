@@ -74,8 +74,13 @@ def calculate_doctest_independent_groups(doctest_):
     """
     existing_targets = {}
     dependencies = {}  # meaning "key" depends on this list of values
-    for e in doctest_.examples:
+    for n, e in enumerate(doctest_.examples):
         tree = ast.parse(e.source)
+        if e.options.get(AFTER_PREVIOUS, False):
+            if n > 0:
+                dependencies.setdefault(e, []).append(doctest_.examples[n-1])
+            else:
+                print("Unable to use AFTER_PREVIOUS on first test in a block", file=sys.stderr)
         dependent_names = find_dependent_names(tree)
         for name in dependent_names:
             if name in existing_targets:

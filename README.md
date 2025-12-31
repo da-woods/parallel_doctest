@@ -30,9 +30,23 @@ Tests can be marked as unsuitable for parallel execution with:
   execution for the whole module.
 * ``# doctest: +NO_PARALLEL_BLOCK`` disables parallel
   execution for a given block (i.e. everything in a function docstring).
-* ``# doctest:: +NO_PARALLEL`` disables parallel execution
+* ``# doctest: +NO_PARALLEL`` disables parallel execution
   for that example only (i.e. just a single line starting
   with ``>>>``).
+
+All these ``NO_PARALLEL`` directives disable parallelization for
+the tests so that they will be the only test executing when they
+are run.
+
+Some control of serialization can be achieved with:
+
+* ``# doctest: +SERIALIZE_BLOCK`` marks the whole block
+  to be run in series. In this case the block may be run
+  in parallel with other blocks but the individual tests
+  in the block will be run in order.
+* ``# doctest: +AFTER_PREVIOUS`` manually adds a dependency
+  for an individual doctest so that it is only run after the
+  previous one (which must be in the same block).
 
 ### High level interface
 
