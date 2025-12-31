@@ -3,9 +3,9 @@ on: ['push', 'pull_request', 'workflow_dispatch']
 jobs:
   ci:
     strategy:
+      fail-fast: false
       matrix:
         python-version:
-        - "3.9"
         - "3.10"
         - "3.11"
         - "3.12"

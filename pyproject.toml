@@ -12,7 +12,7 @@ authors = [
 ]
 description = "A replacement/wrapper around doctest to allow tests to be run in parallel"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Software Development :: Testing",
