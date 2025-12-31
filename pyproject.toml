@@ -5,7 +5,7 @@ requires = [
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "parallel_doctest"
+name = "parallel-doctest"
 version = "0.0.1"
 authors = [
   { name="David Woods", email="dw-git@d-woods.co.uk" },
