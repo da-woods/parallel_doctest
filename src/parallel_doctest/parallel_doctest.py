@@ -14,7 +14,7 @@ def _make_results(results):
             skipped=len(results.skipped)
         )
     except TypeError as e:
-        if "unexpected keyword argument 'skipped'" in e.value[0]:
+        if "unexpected keyword argument 'skipped'" in e.args[0]:
             # Not in older Python versions
             return doctest.TestResults(
                 len(results.failures)+len(results.errors),
