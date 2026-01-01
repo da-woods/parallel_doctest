@@ -6,6 +6,22 @@ import sys
 import os
 from . import details
 
+def _make_results(results):
+    try:
+        return doctest.TestResults(
+            len(results.failures)+len(results.errors),
+            results.testsRun,
+            skipped=len(results.skipped)
+        )
+    except TypeError as e:
+        if "unexpected keyword argument 'skipped'" in e.value[0]:
+            # Not in older Python versions
+            return doctest.TestResults(
+                len(results.failures)+len(results.errors),
+                results.testsRun
+            )
+        raise
+
 def load_module_as_unittest_case(module):
     finder = doctest.DocTestFinder()
 
@@ -33,12 +49,7 @@ def testmod(m=None, name=None, globs=None, verbose=None,
     runner = unittest.TextTestRunner(
         verbosity=2 if verbose else 1,
         stream=sys.stderr if report else io.StringIO())
-    results = runner.run(suite)
-    return doctest.TestResults(
-        len(results.failures)+len(results.errors),
-        results.testsRun,
-        skipped=len(results.skipped)
-    )
+    return _make_results(runner.run(suite))
 
 def testfile(filename, module_relative=True, name=None, package=None,
              globs=None, verbose=None, report=None, optionflags=0,
@@ -76,12 +87,7 @@ def testfile(filename, module_relative=True, name=None, package=None,
     runner = unittest.TextTestRunner(
         verbosity=2 if verbose else 1,
         stream=sys.stderr)
-    results = runner.run(suite)
-    return doctest.TestResults(
-        len(results.failures)+len(results.errors),
-        results.testsRun,
-        skipped=len(results.skipped)
-    )
+    return _make_results(runner.run(suite))
 
 
 def run_docstring_examples(f, globs, verbose=False, name="NoName",
@@ -97,9 +103,4 @@ def run_docstring_examples(f, globs, verbose=False, name="NoName",
     runner = unittest.TextTestRunner(
         verbosity=2 if verbose else 1,
         stream=sys.stderr)
-    results = runner.run(suite)
-    return doctest.TestResults(
-        len(results.failures)+len(results.errors),
-        results.testsRun,
-        skipped=len(results.skipped)
-    )
+    return _make_results(runner.run(suite))
