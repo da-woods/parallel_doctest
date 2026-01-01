@@ -2,6 +2,15 @@ name: Build Wheels
 on:
   release:
     types: [created]
+  pull_request:
+    types: [labeled, opened, synchronize, reopened]
+    paths:
+      - .github/workflows/build-wheels.yml
+      - pyproject.toml
+  push:
+    paths:
+      - .github/workflows/build-wheels.yml
+      - pyproject.toml
   workflow_dispatch:
 jobs:
   wheels:
