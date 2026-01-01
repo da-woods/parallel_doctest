@@ -34,7 +34,11 @@ def testmod(m=None, name=None, globs=None, verbose=None,
         verbosity=2 if verbose else 1,
         stream=sys.stderr if report else io.StringIO())
     results = runner.run(suite)
-    return results
+    return doctest.TestResults(
+        len(results.failures)+len(results.errors),
+        results.testsRun,
+        skipped=len(results.skipped)
+    )
 
 def testfile(filename, module_relative=True, name=None, package=None,
              globs=None, verbose=None, report=None, optionflags=0,
@@ -73,7 +77,12 @@ def testfile(filename, module_relative=True, name=None, package=None,
         verbosity=2 if verbose else 1,
         stream=sys.stderr)
     results = runner.run(suite)
-    return results
+    return doctest.TestResults(
+        len(results.failures)+len(results.errors),
+        results.testsRun,
+        skipped=len(results.skipped)
+    )
+
 
 def run_docstring_examples(f, globs, verbose=False, name="NoName",
                            compileflags=None, optionflags=0):
@@ -89,4 +98,8 @@ def run_docstring_examples(f, globs, verbose=False, name="NoName",
         verbosity=2 if verbose else 1,
         stream=sys.stderr)
     results = runner.run(suite)
-    return results
+    return doctest.TestResults(
+        len(results.failures)+len(results.errors),
+        results.testsRun,
+        skipped=len(results.skipped)
+    )

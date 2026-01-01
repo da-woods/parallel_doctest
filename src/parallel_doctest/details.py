@@ -4,8 +4,9 @@ import doctest
 import types
 import unittest
 import io
+import os
 from concurrent.futures import ThreadPoolExecutor
-from functools import wraps
+from functools import wraps, lru_cache
 from threading import local as ThreadLocal
 
 from .directives import *
@@ -65,23 +66,27 @@ def process_example_dependencies(example, dependencies, reversed_dependencies, s
             linked_examples.extend(rdep_result)
     return linked_examples
 
-def calculate_doctest_independent_groups(doctest_):
+def calculate_doctest_independent_groups(doctest_: doctest.DocTest, optionflags=0):
     """
     Returns a length 2 tuple:
     [0] a doctest.DocTest object to be run in series (or None)
     [1] a list of doctest.DocTest objects that can be run in parallel
         (but the examples in each list element should be run sequentially)
     """
-    if any(
+
+    if (optionflags & SEQUENTIAL_BLOCK) or any(
         e.options.get(SEQUENTIAL_BLOCK, False) for e in doctest_.examples
     ):
-        if any(
+        if (optionflags & NO_PARALLEL) or any(
             e.options.get(NO_PARALLEL, False) for e in doctest_.examples
         ):
             # If block is serialized, and anything in the block is "NO_PARALLEL"
             # then I guess everything in the block has to be.
             return doctest_, []
-        return None, [doctest_]
+        return None, [doctest_]*_calculate_parallel_repeats(optionflags)
+
+    if optionflags & AFTER_PREVIOUS:
+        print("Global option flag AFTER_PREVIOUS is ignored.", file=sys.stderr)
 
     existing_targets = {}
     dependencies = {}  # meaning "key" depends on this list of values
@@ -116,10 +121,12 @@ def calculate_doctest_independent_groups(doctest_):
     sequential_tests = []
     parallel_tests = []
     for block in independent_blocks:
-        if (any(e.options.get(NO_PARALLEL, False) for e in block)):
+        if ((optionflags & NO_PARALLEL) or
+                any(e.options.get(NO_PARALLEL, False) for e in block)):
             sequential_tests.extend(block)
         else:
-            parallel_tests.append(block)
+            blocks = [block]*_calculate_parallel_repeats(optionflags)
+            parallel_tests.extend(blocks)
     sequential_tests.sort(key=lambda e: e.lineno)
     for parallel_block in parallel_tests:
         parallel_block.sort(key=lambda e: e.lineno)
@@ -251,20 +258,21 @@ class ParallelDocTestCase(doctest.DocTestCase):
 def process_module_doctests(tests: list[doctest.DocTest], module_file: str, optionflags=0):
     out = unittest.TestSuite()
 
-    if any(any(e.options.get(NO_PARALLEL_MODULE, False) for e in t.examples) for t in tests):
+    if ((optionflags & NO_PARALLEL_MODULE) or
+            any(any(e.options.get(NO_PARALLEL_MODULE, False) for e in t.examples) for t in tests)):
         _add_serial_tests(out, tests, module_file, optionflags=optionflags)
         return out
     
     parallel_blocks : list[doctest.DocTest] = []
     for t in tests:
-        if any(e.options.get(NO_PARALLEL_BLOCK, False) for e in t.examples):
+        if (optionflags & NO_PARALLEL_BLOCK) or any(e.options.get(NO_PARALLEL_BLOCK, False) for e in t.examples):
             _add_serial_tests(out, [t], module_file, optionflags=optionflags)
         else:
             parallel_blocks.append(t)
 
     parallel_tests = []
     for t in parallel_blocks:
-        serial, parallel = calculate_doctest_independent_groups(t)
+        serial, parallel = calculate_doctest_independent_groups(t, optionflags=optionflags)
         if serial is not None:
             _add_serial_tests(out, [serial], module_file, optionflags=optionflags)
         parallel_tests.extend(parallel)
@@ -272,3 +280,27 @@ def process_module_doctests(tests: list[doctest.DocTest], module_file: str, opti
         GiantParallelTestCase(parallel_tests, optionflags=optionflags)
     )
     return out
+
+@lru_cache
+def _calculate_parallel_repeats(optionflags):
+    env_var = os.environ.get('PARALLEL_DOCTEST_REPEATS')
+    if env_var is not None:
+        return int(env_var)
+
+    repeats = 0
+
+    for k, v in doctest.OPTIONFLAGS_BY_NAME.items():
+        if not k.startswith('PARALLEL_REPEAT_'):
+            continue
+        try:
+            k = int(k[len('PARALLEL_REPEAT_'):])
+        except ValueError:
+            continue
+        
+        if optionflags & v:
+            repeats += k
+
+    if repeats == 0:
+        return 1
+    return repeats
+    

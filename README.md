@@ -48,6 +48,19 @@ Some control of serialization can be achieved with:
   for an individual doctest so that it is only run after the
   previous one (which must be in the same block).
 
+### Repeats
+
+The number of repeats can be controlled with the option flags
+``PARALLEL_REPEAT_1``, ``PARALLEL_REPEAT_2``, ``PARALLEL_REPEAT_4``,
+going in factors of 2 up to ``PARALLEL_REPEAT_1024``. These are
+intended to be enabled at the command-line rather than set in
+doctested code.  To get (e.g.) 5 repeats use both ``PARALLEL_REPEAT_1``
+and ``PARALLEL_REPEAT_4``.  Parallel repeats only apply to parallel
+tests and not to any test that's serialized.
+
+Alternatively the environmental variable ``PARALLEL_DOCTEST_REPEAT``
+can be used to override it (and this takes priority).
+
 ### High level interface
 
 Parallel Doctest can be used from the command-line in the same way

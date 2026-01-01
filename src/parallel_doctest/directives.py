@@ -11,3 +11,9 @@ NO_PARALLEL = _doctest.register_optionflag('NO_PARALLEL')
 SEQUENTIAL_BLOCK = _doctest.register_optionflag('SEQUENTIAL_BLOCK')
 # Manually add a dependency
 AFTER_PREVIOUS = _doctest.register_optionflag('AFTER_PREVIOUS')
+
+# Parallel repeats (specified in powers of 2 to let you generate a somewhat
+# arbitrary number)
+for _power_of_2 in range(11):
+    _name = f'PARALLEL_REPEAT_{2**_power_of_2}'
+    globals()[_name] = _doctest.register_optionflag(_name)

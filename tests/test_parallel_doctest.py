@@ -369,11 +369,10 @@ class Overall(unittest.TestCase):
         import sys
         sys.stderr, original_stderr = io.StringIO(), sys.stderr
         try:
-            results = parallel_doctest.testfile('test_example/some_txt_file.txt')
+            failures, _ = parallel_doctest.testfile('test_example/some_txt_file.txt')
         finally:
             sys.stderr = original_stderr
-        self.assertCountEqual(results.failures, [])
-        self.assertCountEqual(results.errors, [])
+        self.assertEqual(failures, 0)
 
     def test_testmod(self):
         import sys
@@ -383,10 +382,10 @@ class Overall(unittest.TestCase):
             from test_example import some_py_file
         sys.stderr, original_stderr = io.StringIO(), sys.stderr
         try:
-            results = parallel_doctest.testmod(some_py_file)
+            failures, _ = parallel_doctest.testmod(some_py_file)
         finally:
             sys.stderr = original_stderr
-        self.assertEqual(len(results.failures) + len(results.errors), 1)  # 1 deliberate error
+        self.assertEqual(failures, 1)  # 1 deliberate error
 
 
 if __name__ == "__main__":
