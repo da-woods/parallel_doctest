@@ -86,3 +86,25 @@ directly, but instead has one function:
 
 ``load_module_as_unittest_case(module)`` - loads all doctests from a module
 into a single ``unittest.TestSuite``.
+
+Commentary
+----------
+
+This tool was largely created to investigate thread-safety issues,
+both with thread sanitizer and Python level. It is intended for that
+rather than to try to speed up testing by parallelizing (which is
+probably more likely to be a pessimization, even on free-threaded
+builds of Python).
+
+Most uses of ``doctest`` are for integration-level tests which may not
+parallelize hugely well so be wary of that.  ``SEQUENTIAL_BLOCK`` is
+probably a good default option to apply globally as a reasonable
+compromise between getting some parallelization and avoiding too many
+failures due to side-effects.
+
+A lot of doctests are based heavily round console output (it is what
+it tests, after all!). ``parallel-doctest`` solves this by redirecting
+``sys.stdout`` and ``sys.stderr`` into thread-local variables.
+This isn't expected to be hugely fast, so you may find your tests are
+not doing too much parallel work.  For best results, try to run tests that
+do real work with a small amount of output.
