@@ -66,7 +66,7 @@ def process_example_dependencies(example, dependencies, reversed_dependencies, s
             linked_examples.extend(rdep_result)
     return linked_examples
 
-def calculate_doctest_independent_groups(doctest_: doctest.DocTest, optionflags=0):
+def calculate_doctest_independent_groups(doctest_: doctest.DocTest, optionflags=0, *, repeats=None):
     """
     Returns a length 2 tuple:
     [0] a doctest.DocTest object to be run in series (or None)
@@ -83,7 +83,7 @@ def calculate_doctest_independent_groups(doctest_: doctest.DocTest, optionflags=
             # If block is serialized, and anything in the block is "NO_PARALLEL"
             # then I guess everything in the block has to be.
             return doctest_, []
-        return None, [doctest_]*_calculate_parallel_repeats(optionflags)
+        return None, [doctest_]*_calculate_parallel_repeats(optionflags, repeats=repeats)
 
     if optionflags & AFTER_PREVIOUS:
         print("Global option flag AFTER_PREVIOUS is ignored.", file=sys.stderr)
@@ -125,7 +125,7 @@ def calculate_doctest_independent_groups(doctest_: doctest.DocTest, optionflags=
                 any(e.options.get(NO_PARALLEL, False) for e in block)):
             sequential_tests.extend(block)
         else:
-            blocks = [block]*_calculate_parallel_repeats(optionflags)
+            blocks = [block]*_calculate_parallel_repeats(optionflags, repeats=repeats)
             parallel_tests.extend(blocks)
     sequential_tests.sort(key=lambda e: e.lineno)
     for parallel_block in parallel_tests:
@@ -259,7 +259,7 @@ class ParallelDocTestCase(doctest.DocTestCase):
         self.originalRunTest(self)
 
 
-def process_module_doctests(tests: list[doctest.DocTest], module_file: str, optionflags=0):
+def process_module_doctests(tests: list[doctest.DocTest], module_file: str, optionflags=0, *, repeats=None, max_workers=None):
     out = unittest.TestSuite()
 
     if ((optionflags & NO_PARALLEL_MODULE) or
@@ -276,20 +276,23 @@ def process_module_doctests(tests: list[doctest.DocTest], module_file: str, opti
 
     parallel_tests = []
     for t in parallel_blocks:
-        serial, parallel = calculate_doctest_independent_groups(t, optionflags=optionflags)
+        serial, parallel = calculate_doctest_independent_groups(t, optionflags=optionflags, repeats=repeats)
         if serial is not None:
             _add_serial_tests(out, [serial], module_file, optionflags=optionflags)
         parallel_tests.extend(parallel)
     out.addTest(
-        GiantParallelTestCase(parallel_tests, optionflags=optionflags)
+        GiantParallelTestCase(parallel_tests, optionflags=optionflags, max_workers=max_workers)
     )
     return out
 
 @lru_cache
-def _calculate_parallel_repeats(optionflags):
+def _calculate_parallel_repeats(optionflags, repeats):
     env_var = os.environ.get('PARALLEL_DOCTEST_REPEATS')
     if env_var is not None:
         return int(env_var)
+
+    if repeats is not None:
+        return repeats
 
     repeats = 0
 
@@ -307,4 +310,3 @@ def _calculate_parallel_repeats(optionflags):
     if repeats == 0:
         return 1
     return repeats
-    
