@@ -284,6 +284,40 @@ class TestBlockSplitting(unittest.TestCase):
         for n, e in enumerate(parallel[0].examples):
             self.assertIn(str(n), e.source)
 
+    def test_del(self):
+        def f():
+            """
+            >>> L = []
+            >>> del L
+            >>> print(L)  # won't work but we don't test it
+            """
+
+        tests = self.load_from_func(f)
+        serial, parallel = details.calculate_doctest_independent_groups(tests)
+        self.assertIsNone(serial)
+        self.assertEqual(len(parallel), 1)
+        self.assertEqual(len(parallel[0].examples), 3)
+
+        def del_is_a_read():
+            """
+            >>> L = []
+            >>> del L  # del is both a read and write so this should be sequenced after
+            """
+
+        def del_is_a_write():
+            """
+            >>> del L  # del is both a read and write so this should be sequenced before
+            >>> print(L)  # Obviously won't work!
+            """
+
+        for func in [del_is_a_read, del_is_a_write]:
+            with self.subTest(func.__name__):
+                tests = self.load_from_func(func)
+                serial, parallel = details.calculate_doctest_independent_groups(tests)
+                self.assertIsNone(serial)
+                self.assertEqual(len(parallel), 1)
+                self.assertEqual(len(parallel[0].examples), 2)
+
 
 class TestPerThreadOutput(unittest.TestCase):
     def do_write(self, id, out):

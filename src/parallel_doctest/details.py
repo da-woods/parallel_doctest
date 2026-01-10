@@ -37,7 +37,7 @@ class FindDependentNames(ast.NodeVisitor):
         self.dependent_names = []
 
     def visit_Name(self, node):
-        if isinstance(node.ctx, ast.Load):
+        if isinstance(node.ctx, (ast.Load, ast.Del)):
             self.dependent_names.append(node.id)
 
 def find_targets(tree):
