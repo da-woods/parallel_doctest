@@ -22,15 +22,21 @@ def _make_results(results):
             )
         raise
 
-def load_module_as_unittest_case(module):
+def load_module_as_unittest_case(module, *, optionflags=0, repeats=None, max_workers=None):
     finder = doctest.DocTestFinder()
 
     tests = finder.find(module)
-    return details.process_module_doctests(tests, module_file=module.__file__)
+    return details.process_module_doctests(
+        tests,
+        module_file=module.__file__,
+        optionflags=optionflags,
+        repeats=repeats,
+        max_workers=max_workers)
 
 def testmod(m=None, name=None, globs=None, verbose=None,
             report=True, optionflags=0, extraglobs=None,
-            raise_on_error=False, exclude_empty=False):
+            raise_on_error=False, exclude_empty=False,
+            *, repeats=None):
     if raise_on_error:
         raise NotImplementedError("raise_on_error is not currently understood")
     
@@ -44,7 +50,7 @@ def testmod(m=None, name=None, globs=None, verbose=None,
 
     finder = doctest.DocTestFinder(exclude_empty=exclude_empty)
     tests = finder.find(m, name, globs=globs, extraglobs=extraglobs)
-    suite = details.process_module_doctests(tests, m.__file__, optionflags=optionflags)
+    suite = details.process_module_doctests(tests, m.__file__, optionflags=optionflags, repeats=repeats)
 
     runner = unittest.TextTestRunner(
         verbosity=2 if verbose else 1,
@@ -54,7 +60,8 @@ def testmod(m=None, name=None, globs=None, verbose=None,
 def testfile(filename, module_relative=True, name=None, package=None,
              globs=None, verbose=None, report=None, optionflags=0,
              extraglobs=None, raise_on_error=False, parser=doctest.DocTestParser(),
-             encoding=None):
+             encoding=None,
+             *, repeats=None):
     if raise_on_error:
         raise NotImplementedError("raise_on_error is not currently understood")
     if report is not None:
@@ -82,7 +89,7 @@ def testfile(filename, module_relative=True, name=None, package=None,
         globs['__name__'] = '__main__'
 
     test = parser.get_doctest(text, globs, name, filename, 0)
-    suite = details.process_module_doctests([test], name, optionflags=optionflags)
+    suite = details.process_module_doctests([test], name, optionflags=optionflags, repeats=repeats)
 
     runner = unittest.TextTestRunner(
         verbosity=2 if verbose else 1,
@@ -91,14 +98,15 @@ def testfile(filename, module_relative=True, name=None, package=None,
 
 
 def run_docstring_examples(f, globs, verbose=False, name="NoName",
-                           compileflags=None, optionflags=0):
+                           compileflags=None, optionflags=0,
+                           *, repeats=None):
     if compileflags:
         raise NotImplementedError("'compileflags' is not currently supported")
 
     finder = doctest.DocTestFinder(verbose=verbose, recurse=False)
     tests = finder.find(f, name, globs=globs)
     # not strictly a module, but this will still work
-    suite = details.process_module_doctests(tests, name, optionflags=optionflags)
+    suite = details.process_module_doctests(tests, name, optionflags=optionflags, repeats=repeats)
 
     runner = unittest.TextTestRunner(
         verbosity=2 if verbose else 1,
