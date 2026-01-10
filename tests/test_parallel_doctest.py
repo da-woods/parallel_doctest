@@ -2,6 +2,8 @@ import unittest
 import doctest
 import io
 from threading import Thread
+import faulthandler
+faulthandler.enable()
 
 import parallel_doctest
 import parallel_doctest.details as details
