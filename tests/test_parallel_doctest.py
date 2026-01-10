@@ -387,6 +387,19 @@ class Overall(unittest.TestCase):
             sys.stderr = original_stderr
         self.assertEqual(failures, 1)  # 1 deliberate error
 
+    def test_repeats(self):
+        try:
+            from .test_example import with_repeats
+        except ImportError:
+            from test_example import with_repeats
+
+        suite = parallel_doctest.load_module_as_unittest_case(with_repeats, repeats=100)
+        # redirect stream to keep the output clean
+        runner = unittest.TextTestRunner(stream=io.StringIO())
+        result = runner.run(suite)
+        self.assertEqual(result.testsRun, 200)  # 2 blocks * 100
+        self.assertEqual(len(result.failures) + len(result.errors), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

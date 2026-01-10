@@ -5,6 +5,7 @@ import types
 import unittest
 import io
 import os
+import copy
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps, lru_cache
 from threading import local as ThreadLocal
@@ -83,7 +84,10 @@ def calculate_doctest_independent_groups(doctest_: doctest.DocTest, optionflags=
             # If block is serialized, and anything in the block is "NO_PARALLEL"
             # then I guess everything in the block has to be.
             return doctest_, []
-        return None, [doctest_]*_calculate_parallel_repeats(optionflags, repeats=repeats)
+        return None, [
+            _copy_doctest(doctest_)
+            for _ in range(_calculate_parallel_repeats(optionflags, repeats=repeats))
+        ]
 
     if optionflags & AFTER_PREVIOUS:
         print("Global option flag AFTER_PREVIOUS is ignored.", file=sys.stderr)
@@ -310,3 +314,9 @@ def _calculate_parallel_repeats(optionflags, repeats):
     if repeats == 0:
         return 1
     return repeats
+
+def _copy_doctest(doctest: doctest.DocTest):
+    out = copy.copy(doctest)
+    # Because the doctest is effectively run in 'globs'
+    out.globs = out.globs.copy()
+    return out
