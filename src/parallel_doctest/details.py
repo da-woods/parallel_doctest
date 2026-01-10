@@ -163,6 +163,10 @@ def _add_serial_tests(testSuite, tests, module_file: str, optionflags=0):
 
 
 class GiantParallelTestCase(unittest.TestCase):
+    @property
+    def _testMethodName(self):
+        return repr(self.parallel_cases)
+
     def __init__(self, parallel_cases, max_workers=None, optionflags=0):
         self.fakeout = PerThreadSpoofOut()
         self.parallel_cases = [
