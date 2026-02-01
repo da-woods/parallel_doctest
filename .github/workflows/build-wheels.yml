@@ -21,7 +21,7 @@ jobs:
       with:
         fetch-depth: 1
     - name: Setup python
-      uses: actions/setup-python@v6.1.0
+      uses: actions/setup-python@v6.2.0
       with:
         python-version: 3.14
     - name: Build wheel
@@ -31,7 +31,7 @@ jobs:
       run: |
         python -m pip install twine
         python -m twine check ./parallel_doctest*.whl
-    - uses: actions/upload-artifact@v5
+    - uses: actions/upload-artifact@v6
       with:
           name: Upload wheel
           path: ./parallel_doctest*.whl
